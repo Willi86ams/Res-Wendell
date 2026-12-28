@@ -1,4 +1,4 @@
-"""Read raw correct counts and reproduce both tables using the standard library."""
+"""Read raw correct counts and reproduce the figure and both tables using the standard library."""
 
 import csv
 import sys
@@ -90,8 +90,41 @@ def summarize(groups):
             )
 
 
+def summarize_depth(path):
+    """Probe contrasts in validation accuracy, averaged only after pairing."""
+    scores = {}
+    with path.open(encoding="utf-8-sig", newline="") as data:
+        for row in csv.DictReader(data):
+            key = int(row["seed"]), row["cell"], int(row["block"])
+            if key in scores or not 0 <= int(row["correct"]) <= 5000:
+                raise ValueError(key)
+            scores[key] = int(row["correct"])
+    if set(scores) != set(product(SEEDS, CELLS, range(1, 13))):
+        raise ValueError("Expected 12 blocks for each of the 12 checkpoints")
+    print("Figure 1 | Changing U from A to B, validation accuracy difference (pp)")
+    print("Blocks      G=A       G=B          G=A by seed               G=B by seed")
+    intervals = [(str(i), [i]) for i in range(1, 13)] + [("5-8", range(5, 9))]
+    for name, blocks in intervals:
+
+        def delta(g, s, blocks=blocks):
+            return mean((scores[s, "BA" + g, i] - scores[s, "AA" + g, i]) / 50 for i in blocks)
+
+        da = [delta("A", s) for s in SEEDS]
+        db = [delta("B", s) for s in SEEDS]
+        print(f"{name:>5} {mean(da):9.4f} {mean(db):9.4f}   ", *(f"{v:8.3f}" for v in da + db))
+    print("Cell   Blocks 5-8 (%)    Block 12 (%)     Change (pp)")
+    for cell in CELLS:
+        mid = mean(scores[s, cell, b] for s in SEEDS for b in range(5, 9)) / 50
+        end = mean(scores[s, cell, 12] for s in SEEDS) / 50
+        print(f"{cell:>4} {mid:16.4f} {end:15.4f} {end - mid:15.4f}")
+    print()
+
+
 if __name__ == "__main__":
     source = (
         Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "data" / "scores.csv"
     )
+    depth = source.with_name("depth.csv")
+    if depth.exists():
+        summarize_depth(depth)
     summarize(read(source))
