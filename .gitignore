@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pt
+*.tar.gz
+runs/
+.venv/
+.ruff_cache/
+*.docx
+*.pdf
+*.zip
