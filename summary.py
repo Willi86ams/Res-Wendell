@@ -46,6 +46,11 @@ def contrasts(q):
     swap_c = q["CCC"] - q["CNN"]
     m_n = (q["CNN"] - q["NNN"] + q["CNC"] - q["NNC"]) / 2
     m_c = (q["CCN"] - q["NCN"] + q["CCC"] - q["NCC"]) / 2
+    # Give equal weight to replacing the fitted part first or second.
+    fit = mean(q[g + "C" + e] - q[g + "N" + e] for g, e in product("NC", repeat=2))
+    rest = mean(q[g + l + "C"] - q[g + l + "N"] for g, l in product("NC", repeat=2))
+    if fit + rest != (swap_n + swap_c) / 2:
+        raise ValueError("Inconsistent direction decomposition")
     vals = {
         "N": q["NNN"],
         "C": q["CCC"],
@@ -53,6 +58,10 @@ def contrasts(q):
         "swap_N": swap_n,
         "swap_C": swap_c,
         "direction": (swap_n + swap_c) / 2,
+        "fit": fit,
+        "rest": rest,
+        "m_n": m_n,
+        "m_c": m_c,
         "interaction": m_c - m_n,
         "accuracy": mean(q.values()),
     }
@@ -77,17 +86,18 @@ def summarize(groups):
     for r in RADII:
         v = [stat(r, "base", k)[0] for k in cols]
         print(f"{r:4.1f}", *(f"{x:10.4f}" for x in v), f"  {stat(r, 'base', 'direction')[2]}/12")
-    print("\nTable 2 | Eight-cell average accuracy (%) and interaction (pp)")
-    print("   R             rule     accuracy       mean       s42      s123      s456")
+    print("\nTable 2 | L and E replacements, joint change and interaction (pp)")
+    metrics = ("fit", "rest", "direction", "interaction", "m_n", "m_c", "accuracy")
+    print("   R             rule", *(f"{k:>11}" for k in metrics), "  I positive")
     for r in RADII:
         for ctrl in ("base", "common", "gaussian", "gaussian_common"):
             if "gaussian" in ctrl and r != 1:
                 continue
-            avg, seeds, _ = stat(r, ctrl, "interaction")
-            print(
-                f"{r:4.1f} {ctrl:>16} {stat(r, ctrl, 'accuracy')[0]:12.4f} {avg:10.4f}",
-                *(f"{x:9.4f}" for x in seeds),
-            )
+            nums = [stat(r, ctrl, key)[0] for key in metrics]
+            pos = stat(r, ctrl, "interaction")[2]
+            print(f"{r:4.1f} {ctrl:>16}", *(f"{x:11.4f}" for x in nums), f"   {pos}/12")
+    for name in ("direction", "interaction"):
+        print(name, "by seed at R=1 (base):", *(f"{x:.4f}" for x in stat(1, "base", name)[1]))
 
 
 def summarize_depth(path):
